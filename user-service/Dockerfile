@@ -1,27 +1,33 @@
-# ─── Stage 1: Build ───────────────────────────────────────────────────────────
-FROM eclipse-temurin:17-jdk-alpine AS builder
+
+# ─── Stage 1: Build ─────────────────────────────────────
+FROM maven:3.9-eclipse-temurin-17 AS builder
 
 WORKDIR /app
 
-# Cache dependencies first (only re-downloaded when pom.xml changes)
+# Copy Maven dependencies first
 COPY pom.xml .
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn dependency:go-offline -B || true
 
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn dependency:go-offline -B
+
+# Copy application source
 COPY src ./src
+
+# Build application
 RUN --mount=type=cache,target=/root/.m2 \
     mvn clean package -DskipTests -B
 
-# ─── Stage 2: Runtime ─────────────────────────────────────────────────────────
+# ─── Stage 2: Runtime ───────────────────────────────────
 FROM eclipse-temurin:17-jre-alpine AS runtime
 
-# Non-root user for security
+# Create non-root user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-USER appuser
 
 WORKDIR /app
 
 COPY --from=builder /app/target/*.jar app.jar
+
+USER appuser
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
@@ -34,3 +40,4 @@ ENTRYPOINT ["java", \
   "-XX:MaxRAMPercentage=75.0", \
   "-Djava.security.egd=file:/dev/./urandom", \
   "-jar", "app.jar"]
+
